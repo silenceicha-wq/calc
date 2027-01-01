@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>現場用・領収書電卓</title>
+<style>
+  :root {
+    --bg: #151218; --bg-glow: #2f2833; --panel: #332c36; --panel-top: #463d4a; --panel-bot: #231e26;
+    --panel-edge: #120f14; --bezel: #1a171c; --display-bg: #0c0d0e; --text: #f8fafc; --muted: #b8aebd;
+    --tax-in: #f59e0b; --tax-in-edge: #b45309; --tax-ex: #0ea5e9; --tax-ex-edge: #0369a1;
+    --tax-bg: #111827; --tax-border: #38bdf8; --history-bg: #0f1f1c; --history-border: #10b981;
+    --clock-bg: #101113; --btn-num: #1e1d20; --btn-num-top: #323036; --btn-num-edge: #09090a;
+    --btn-00: #1a191c; --btn-00-edge: #080809; --btn-op: #35333a; --btn-op-top: #4b4852; --btn-op-edge: #141317;
+    --btn-clear: #dc2626; --btn-clear-edge: #7f1d1d; --btn-clear-ac: #991b1b; --btn-clear-ac-edge: #450a0a;
+    --btn-back: #47444d; --btn-back-top: #5d5a66; --btn-back-edge: #1e1d21; --btn-eq: #16a34a; --btn-eq-edge: #14532d;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 6px 10px;
+    width: 100%; height: 100dvh; overflow: hidden;
+    background: radial-gradient(circle at 50% 0%, var(--bg-glow) 0%, var(--bg) 74%);
+    color: var(--text); font-family: sans-serif;
+    display: flex; justify-content: center; align-items: center;
+    overscroll-behavior: none;
+  }
+  .calc {
+    width: 100%; max-width: 400px; max-height: 100%;
+    background: linear-gradient(175deg, var(--panel-top) 0%, var(--panel) 24%, var(--panel-bot) 100%);
+    border-radius: 24px; padding: 10px 12px 12px;
+    border: 1.5px solid rgba(210, 195, 220, 0.22);
+    box-shadow: 0 22px 44px rgba(0, 0, 0, 0.72), 0 8px 0 var(--panel-edge);
+    touch-action: none;
+  }
+  .recess-frame {
+    background: linear-gradient(180deg, #0d0b0e 0%, var(--bezel) 100%);
+    border-radius: 15px; padding: 4px; margin-bottom: 7px;
+    box-shadow: inset 0 3px 7px rgba(0, 0, 0, 0.85);
+  }
+  .top-panel {
+    background: linear-gradient(180deg, #070809 0%, var(--clock-bg) 100%);
+    border: 1.5px solid rgba(180, 170, 190, 0.2); border-radius: 11px; padding: 7px 11px; height: 92px;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden;
+  }
+  .top-panel.tax-mode { background: var(--tax-bg); border-color: var(--tax-border); }
+  .top-panel.history-mode { background: var(--history-bg); border-color: var(--history-border); align-items: stretch; padding: 6px 8px; cursor: default; }
+  .top-panel.rate-mode { background: #171426; border-color: #f59e0b; align-items: stretch; padding: 7px 9px; cursor: default; }
+  .clock-view { width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .receipt-view, .history-view, .rate-view { display: none; width: 100%; height: 100%; }
+  .top-panel.tax-mode .clock-view, .top-panel.history-mode .clock-view, .top-panel.rate-mode .clock-view { display: none; }
+  .top-panel.tax-mode .receipt-view { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: center; }
+  .top-panel.history-mode .history-view { display: flex; flex-direction: column; gap: 3px; }
+  .top-panel.rate-mode .rate-view { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+  .clock-date { font-size: 15px; font-weight: 700; color: #d8d4dc; white-space: nowrap; }
+  .clock-time { font-size: 22px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .receipt-item { display: flex; flex-direction: column; }
+  .receipt-label { font-size: 11px; color: #bae6fd; font-weight: 600; margin-bottom: 1px; }
+  .receipt-val { font-size: 20px; font-weight: 700; color: #fff; }
+  .history-header, .rate-header { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; }
+  .history-header { color: #6ee7b7; }
+  .rate-header { color: #fde68a; }
+  .history-btn { background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.35); border-radius: 6px; height: 20px; padding: 0 7px; font-size: 11px; cursor: pointer; }
+  .history-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+  .history-item { background: rgba(255,255,255,0.06); border: 1px solid rgba(110,231,183,0.22); border-radius: 6px; padding: 3px 7px; display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer; }
+  .history-formula { font-size: 11px; color: #a7f3d0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .history-value { font-size: 12px; font-weight: 800; color: #fff; white-space: nowrap; }
+  .history-empty { font-size: 12px; color: #cbd5e1; text-align: center; padding: 10px 0; }
+  .rate-row { display: flex; gap: 5px; align-items: center; }
+  .rate-row button { flex: 1; height: 30px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.25); background: #2d2738; color: #fff; font-weight: 700; font-size: 12px; cursor: pointer; }
+  .rate-row input { width: 68px; height: 30px; border-radius: 7px; border: 1px solid #fbbf24; background: #0c0d0e; color: #fff; text-align: right; padding: 0 5px; font-size: 13px; }
+  .display { background: var(--display-bg); border: 1.5px solid rgba(180,170,190,0.2); border-radius: 11px; padding: 7px 12px; text-align: right; min-height: 66px; display: flex; flex-direction: column; justify-content: flex-end; }
+  .expression { font-size: 12px; color: var(--muted); min-height: 16px; margin-bottom: 1px; }
+  .current { font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.08; overflow-x: auto; white-space: nowrap; }
+  .keys { display: grid; grid-template-columns: repeat(4,1fr); gap: 7px; }
+  button.key { border: none; border-radius: 12px; font-size: 21px; font-weight: 700; color: var(--text); height: 48px; cursor: pointer; display: flex; align-items: center; justify-content: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .btn-num { background: linear-gradient(180deg,var(--btn-num-top) 0%,var(--btn-num) 100%); box-shadow: 0 4px 0 var(--btn-num-edge); }
+  .btn-00 { background: linear-gradient(180deg,#2b292e 0%,var(--btn-00) 100%); font-size: 20px; box-shadow: 0 4px 0 var(--btn-00-edge); }
+  .btn-op { background: linear-gradient(180deg,var(--btn-op-top) 0%,var(--btn-op) 100%); font-size: 22px; box-shadow: 0 4px 0 var(--btn-op-edge); }
+  .btn-clear { background: linear-gradient(180deg,#ef4444 0%,var(--btn-clear) 100%); font-size: 19px; box-shadow: 0 4px 0 var(--btn-clear-edge); }
+  .btn-clear.is-ac { background: linear-gradient(180deg,#b91c1c 0%,var(--btn-clear-ac) 100%); border: 2px solid #fca5a5; }
+  .btn-back { background: linear-gradient(180deg,var(--btn-back-top) 0%,var(--btn-back) 100%); font-size: 21px; box-shadow: 0 4px 0 var(--btn-back-edge); }
+  .btn-tax-in { background: linear-gradient(180deg,#fbbf24 0%,var(--tax-in) 100%); color: #1a1204; font-size: 14px; line-height: 1.12; flex-direction: column; box-shadow: 0 4px 0 var(--tax-in-edge); -webkit-touch-callout: none; }
+  .btn-tax-ex { background: linear-gradient(180deg,#38bdf8 0%,var(--tax-ex) 100%); color: #fff; font-size: 14px; line-height: 1.12; flex-direction: column; box-shadow: 0 4px 0 var(--tax-ex-edge); -webkit-touch-callout: none; }
+  .btn-tax-in span, .btn-tax-ex span { font-size: 10px; font-weight: 700; }
+  .btn-eq { background: linear-gradient(180deg,#22c55e 0%,var(--btn-eq) 100%); color: #fff; font-size: 26px; grid-column: span 4; height: 44px; box-shadow: 0 5px 0 var(--btn-eq-edge); }
+  .btn-zero { font-size: 21px; }
+  button.key:active { transform: translateY(3px); }
+  .hint { text-align: center; font-size: 10.5px; color: var(--muted); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<div class="calc">
+  <div class="recess-frame">
+    <div class="top-panel" id="topPanel">
+      <div class="clock-view">
+        <div class="clock-date" id="clockDate">読込中...</div>
+        <div class="clock-time" id="clockTime">--:--:--</div>
+      </div>
+      <div class="receipt-view">
+        <div class="receipt-item"><div class="receipt-label" id="taxExcludedLabel">税抜金額 (8%)</div><div class="receipt-val" id="taxExcluded">¥0</div></div>
+        <div class="receipt-item"><div class="receipt-label" id="taxAmountLabel">消費税額 (8%)</div><div class="receipt-val" id="taxAmount">¥0</div></div>
+      </div>
+      <div class="history-view" id="historyView">
+        <div class="history-header">
+          <span id="historyHint">履歴（最大20件）</span>
+          <button type="button" class="history-btn" id="historyCloseBtn">閉じる</button>
+        </div>
+        <div class="history-list" id="historyList"></div>
+      </div>
+      <div class="rate-view">
+        <div class="rate-header">
+          <span>税率設定（長押し）</span>
+          <button type="button" class="history-btn" id="rateCloseBtn">閉じる</button>
+        </div>
+        <div class="rate-row">
+          <button type="button" id="rate8Btn">8%</button>
+          <button type="button" id="rate10Btn">10%</button>
+          <input type="number" id="rateInput" step="0.1" min="0" max="100" value="8">
+          <button type="button" id="rateApplyBtn">適用</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="recess-frame" style="margin-bottom:8px;">
+    <div class="display">
+      <div class="expression" id="expr"></div>
+      <div class="current" id="display">0</div>
+    </div>
+  </div>
+  <div class="keys">
+    <button type="button" class="key btn-clear" id="clearBtn">C</button>
+    <button type="button" class="key btn-back" id="backBtn">⌫</button>
+    <button type="button" class="key btn-tax-in" id="taxInBtn">税込<span id="taxInRateLabel">8%</span></button>
+    <button type="button" class="key btn-tax-ex" id="taxExBtn">税抜<span id="taxExRateLabel">8%</span></button>
+    <button type="button" class="key btn-num" data-num="7">7</button><button type="button" class="key btn-num" data-num="8">8</button><button type="button" class="key btn-num" data-num="9">9</button><button type="button" class="key btn-op" data-op="÷">÷</button>
+    <button type="button" class="key btn-num" data-num="4">4</button><button type="button" class="key btn-num" data-num="5">5</button><button type="button" class="key btn-num" data-num="6">6</button><button type="button" class="key btn-op" data-op="×">×</button>
+    <button type="button" class="key btn-num" data-num="1">1</button><button type="button" class="key btn-num" data-num="2">2</button><button type="button" class="key btn-num" data-num="3">3</button><button type="button" class="key btn-op" data-op="−">−</button>
+    <button type="button" class="key btn-num btn-zero" data-num="0">0</button><button type="button" class="key btn-00" data-num="00">00</button><button type="button" class="key btn-num" data-action="dot">.</button><button type="button" class="key btn-op" data-op="+">+</button>
+    <button type="button" class="key btn-eq" id="eqBtn">=</button>
+  </div>
+  <div class="hint">上部タップ：履歴20件 ／ 税込・税抜長押し：税率変更</div>
+</div>
+<script>
+var taxRate = 8;
+var historyData = [];
+var MAX_HISTORY = 20;
+var current = '0';
+var prev = '';
+var op = null;
+var shouldReset = false;
+var clearStage = 0;
+var panelMode = 'clock';
+var lastExpr = '';
+
+var topPanel = document.getElementById('topPanel');
+var clockDateEl = document.getElementById('clockDate');
+var clockTimeEl = document.getElementById('clockTime');
+var displayEl = document.getElementById('display');
+var exprEl = document.getElementById('expr');
+var clearBtn = document.getElementById('clearBtn');
+var taxExcludedEl = document.getElementById('taxExcluded');
+var taxAmountEl = document.getElementById('taxAmount');
+var taxExcludedLabel = document.getElementById('taxExcludedLabel');
+var taxAmountLabel = document.getElementById('taxAmountLabel');
+var taxInRateLabel = document.getElementById('taxInRateLabel');
+var taxExRateLabel = document.getElementById('taxExRateLabel');
+var historyListEl = document.getElementById('historyList');
+var historyHintEl = document.getElementById('historyHint');
+var rateInput = document.getElementById('rateInput');
+var weekDays = ['日','月','火','水','木','金','土'];
+
+function p2(n){ return n < 10 ? '0'+n : ''+n; }
+function updateClock(){
+  var now = new Date();
+  clockDateEl.textContent = now.getFullYear()+'年'+(now.getMonth()+1)+'月'+now.getDate()+'日 ('+weekDays[now.getDay()]+')';
+  clockTimeEl.textContent = p2(now.getHours())+':'+p2(now.getMinutes())+':'+p2(now.getSeconds());
+}
+function fmt(s){
+  if (s === '' || s === '-') return s;
+  var p = String(s).split('.');
+  p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return p.join('.');
+}
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function updateLabels(){
+  taxInRateLabel.textContent = taxRate+'%';
+  taxExRateLabel.textContent = taxRate+'%';
+  taxExcludedLabel.textContent = '税抜金額 ('+taxRate+'%)';
+  taxAmountLabel.textContent = '消費税額 ('+taxRate+'%)';
+  rateInput.value = String(taxRate);
+}
+function setMode(m){
+  panelMode = m;
+  topPanel.className = 'top-panel' + (m === 'tax' ? ' tax-mode' : m === 'history' ? ' history-mode' : m === 'rate' ? ' rate-mode' : '');
+  if (m === 'history') renderHistory();
+}
+function setRate(v){
+  var p = parseFloat(v);
+  if (!isNaN(p) && p >= 0 && p <= 100){
+    taxRate = Math.round(p*100)/100;
+    updateLabels();
+    setMode('clock');
+  }
+}
+function pushHistory(f, v){
+  var n = parseFloat(v); if (isNaN(n)) return;
+  historyData.unshift({f:f, v:String(n)});
+  if (historyData.length > MAX_HISTORY) historyData.pop();
+  if (panelMode === 'history') renderHistory();
+}
+function renderHistory(){
+  historyHintEl.textContent = (op === '+') ? '加算待ち：タップで足し込み' : ('履歴('+historyData.length+'/20)');
+  if (!historyData.length){ historyListEl.innerHTML = '<div class="history-empty">まだ計算履歴がありません</div>'; return; }
+  var h = '';
+  for (var i = 0; i < historyData.length; i++){
+    h += '<div class="history-item" data-idx="'+i+'"><div class="history-formula">'+esc(historyData[i].f)+'</div><div class="history-value">¥'+fmt(historyData[i].v)+'</div></div>';
+  }
+  historyListEl.innerHTML = h;
+}
+function setClear(isAC){
+  clearStage = isAC ? 1 : 0;
+  clearBtn.textContent = isAC ? 'AC' : 'C';
+  clearBtn.className = 'key btn-clear' + (isAC ? ' is-ac' : '');
+}
+function updateDisplay(){
+  displayEl.textContent = fmt(current);
+  exprEl.textContent = op ? (fmt(prev)+' '+op) : lastExpr;
+  if (panelMode === 'history') renderHistory();
+}
+function calculate(){
+  setClear(false); if (op === null || prev === '') return;
+  var a = parseFloat(prev), b = parseFloat(current), r = 0;
+  if (op === '+') r = a+b; else if (op === '−') r = a-b; else if (op === '×') r = a*b; else if (op === '÷') r = b ? a/b : 0;
+  r = Math.round(r*1000000)/1000000;
+  var formula = fmt(a)+' '+op+' '+fmt(b);
+  pushHistory(formula, r);
+  lastExpr = formula + ' =';
+  current = String(r); op = null; prev = ''; shouldReset = true; updateDisplay();
+}
+function runTaxIn(){
+  setClear(false); var ex = parseFloat(current); if (isNaN(ex) || ex <= 0){ setMode('clock'); return; }
+  var tax = Math.floor(ex*(taxRate/100)), inc = Math.round(ex+tax);
+  var label = '¥'+fmt(ex)+' 税込'+taxRate+'%';
+  taxExcludedEl.textContent = '¥'+fmt(ex); taxAmountEl.textContent = '¥'+fmt(tax);
+  pushHistory(label, inc);
+  setMode('tax'); prev = ''; op = null; lastExpr = label + ' ='; current = String(inc); shouldReset = true; updateDisplay();
+}
+function runTaxEx(){
+  setClear(false); var inc = parseFloat(current); if (isNaN(inc) || inc <= 0){ setMode('clock'); return; }
+  var ex = Math.ceil(inc/(1+taxRate/100)), tax = Math.round(inc-ex);
+  var label = '¥'+fmt(inc)+' 税抜'+taxRate+'%';
+  taxExcludedEl.textContent = '¥'+fmt(ex); taxAmountEl.textContent = '¥'+fmt(tax);
+  pushHistory(label, ex);
+  setMode('tax'); prev = ''; op = null; lastExpr = label + ' ='; current = String(ex); shouldReset = true; updateDisplay();
+}
+function bindLongPress(btn, onTap){
+  var timer = null;
+  var fired = false;
+  btn.ontouchstart = function(){
+    fired = false;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(function(){ fired = true; setMode('rate'); }, 550);
+  };
+  btn.ontouchend = function(){ if (timer) { clearTimeout(timer); timer = null; } };
+  btn.ontouchcancel = function(){ if (timer) { clearTimeout(timer); timer = null; } };
+  btn.onclick = function(){
+    if (fired){ fired = false; return; }
+    onTap();
+  };
+}
+
+topPanel.onclick = function(){ if (panelMode === 'clock' || panelMode === 'tax') setMode('history'); };
+document.getElementById('historyCloseBtn').onclick = function(e){ e.stopPropagation(); setMode('clock'); };
+document.getElementById('rateCloseBtn').onclick = function(e){ e.stopPropagation(); setMode('clock'); };
+document.getElementById('rate8Btn').onclick = function(e){ e.stopPropagation(); setRate(8); };
+document.getElementById('rate10Btn').onclick = function(e){ e.stopPropagation(); setRate(10); };
+document.getElementById('rateApplyBtn').onclick = function(e){ e.stopPropagation(); setRate(rateInput.value); };
+historyListEl.onclick = function(e){
+  e.stopPropagation(); var el = e.target;
+  while (el && el !== historyListEl && !el.hasAttribute('data-idx')) el = el.parentNode;
+  if (!el || !el.hasAttribute('data-idx')) return;
+  var item = historyData[parseInt(el.getAttribute('data-idx'),10)]; if (!item) return;
+  setClear(false);
+  if (op === '+'){ var sum = Math.round(((parseFloat(prev)||0)+parseFloat(item.v))*1000000)/1000000; pushHistory(fmt(prev)+' + '+fmt(item.v), sum); lastExpr = ''; current = String(sum); prev = ''; op = null; shouldReset = true; }
+  else { lastExpr = ''; current = item.v; prev = ''; op = null; shouldReset = true; }
+  updateDisplay();
+};
+var nums = document.querySelectorAll('button[data-num]');
+for (var i = 0; i < nums.length; i++){
+  nums[i].onclick = function(){
+    var v = this.getAttribute('data-num'); setClear(false);
+    if (shouldReset){ current = (v === '00') ? '0' : v; lastExpr = ''; shouldReset = false; }
+    else if (current === '0'){ current = (v === '00') ? '0' : v; }
+    else if (current.length + v.length <= 12){ current += v; }
+    updateDisplay();
+  };
+}
+var ops = document.querySelectorAll('button[data-op]');
+for (var j = 0; j < ops.length; j++){
+  ops[j].onclick = function(){
+    var nextOp = this.getAttribute('data-op'); setClear(false);
+    if (op !== null && !shouldReset) calculate();
+    prev = current; op = nextOp; lastExpr = ''; shouldReset = true; updateDisplay();
+  };
+}
+document.querySelector('button[data-action="dot"]').onclick = function(){
+  setClear(false);
+  if (shouldReset){ current = '0.'; lastExpr = ''; shouldReset = false; updateDisplay(); return; }
+  if (current.indexOf('.') === -1){ current += '.'; updateDisplay(); }
+};
+document.getElementById('backBtn').onclick = function(){ setClear(false); if (shouldReset) return; current = current.length <= 1 ? '0' : current.slice(0,-1); updateDisplay(); };
+clearBtn.onclick = function(){
+  if (clearStage === 0){ current = '0'; lastExpr = ''; updateDisplay(); setClear(true); }
+  else { current = '0'; prev = ''; op = null; lastExpr = ''; shouldReset = false; taxExcludedEl.textContent = '¥0'; taxAmountEl.textContent = '¥0'; setMode('clock'); updateDisplay(); setClear(false); }
+};
+document.getElementById('eqBtn').onclick = calculate;
+bindLongPress(document.getElementById('taxInBtn'), runTaxIn);
+bindLongPress(document.getElementById('taxExBtn'), runTaxEx);
+updateLabels();
+setMode('clock');
+updateClock();
+setInterval(updateClock, 1000);
+updateDisplay();
+</script>
+</body>
+</html>
